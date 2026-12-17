@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Entornos virtuales
+venv/
+.venv/
+env/
+
+# Compilaciones
+build/
+dist/
+*.spec
+
+# Configuración local
+.env
+.env.*
+!.env.example
+
+# Editores
+.vscode/
+.idea/
