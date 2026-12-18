@@ -5,6 +5,7 @@ from PyQt6.QtCore import Qt
 from datetime import datetime
 from activos import ActivosView
 from movimientos import MovimientosView
+from PyQt6.QtCore import QThread
 
 from PyQt6.QtWidgets import (
     QWidget,
@@ -15,9 +16,31 @@ from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
     QStackedWidget,
-    QMessageBox
+    QMessageBox,
 )
 
+class LogoutWorker(QThread):
+
+    def __init__(self, token):
+        super().__init__()
+        self.token = token
+        self.revocado = False
+
+    def run(self):
+        try:
+            respuesta = requests.post(
+                "https://activos.susoftware.net/api/logout",
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Accept": "application/json"
+                },
+                timeout=5
+            )
+
+            self.revocado = respuesta.status_code == 200
+
+        except requests.RequestException:
+            self.revocado = False
 
 class DashboardWindow(QWidget):
 
@@ -532,10 +555,38 @@ class DashboardWindow(QWidget):
 
     def cerrar_sesion(self):
 
-            from login import LoginWindow
+        token = getattr(config, "TOKEN", None)
 
-            self.login = LoginWindow()
+        if not token:
+            self.finalizar_cierre_sesion()
+            return
 
-            self.login.show()
+        self.logout_worker = LogoutWorker(token)
 
-            self.close()
+        self.logout_worker.finished.connect(
+            self.finalizar_cierre_sesion
+        )
+
+        self.logout_worker.start()
+
+
+    def finalizar_cierre_sesion(self):
+
+        worker = getattr(self, "logout_worker", None)
+
+        if worker is not None and not worker.revocado:
+            QMessageBox.warning(
+                self,
+                "Aviso de seguridad",
+                "La sesión se cerrará en este equipo, pero no se "
+                "pudo confirmar la revocación del token en Laravel."
+            )
+
+        config.TOKEN = None
+
+        from login import LoginWindow
+
+        self.login = LoginWindow()
+        self.login.show()
+
+        self.close()
